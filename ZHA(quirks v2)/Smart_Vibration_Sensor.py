@@ -1,5 +1,4 @@
 """Third Reality vibration sensor devices."""
-
 from typing import Final
 from zhaquirks.clusters import CustomCluster
 from zhaquirks.builder import (
@@ -15,12 +14,9 @@ from zigpy.zcl.foundation import BaseAttributeDefs, ZCLAttributeDef
 
 class ThirdRealityVibrationSensorCluster(CustomCluster):
     """Third Reality's vibration private cluster."""
-
     cluster_id = 0xFFF1
 
     class AttributeDefs(BaseAttributeDefs):
-        """Define the attributes of a private cluster."""
-
         x_acceleration: Final = ZCLAttributeDef(
             id=0x0001,
             type=t.int16s,
@@ -45,7 +41,12 @@ class ThirdRealityVibrationSensorCluster(CustomCluster):
             access="rwp",
             manufacturer_code=None,
         )
-
+        siren_zone_id: Final = ZCLAttributeDef(
+            id=0x0008,
+            type=t.uint8_t,
+            access="rwp",
+            manufacturer_code=None,
+        )
 
 (
     QuirkBuilder("Third Reality, Inc", "3RVS01031Z")
@@ -83,6 +84,16 @@ class ThirdRealityVibrationSensorCluster(CustomCluster):
         unit="mg",
         translation_key="z_acceleration",
         fallback_name="Z acceleration",
+    )
+    .number(
+        attribute_name=ThirdRealityVibrationSensorCluster.AttributeDefs.siren_zone_id.name,
+        cluster_id=ThirdRealityVibrationSensorCluster.cluster_id,
+        min_value=0,
+        max_value=255,
+        # unit="",
+        # device_class=NumberDeviceClass.INTEGER,
+        translation_key="siren_zone_id",
+        fallback_name="Siren zone ID",
     )
     .add_to_registry()
 )
