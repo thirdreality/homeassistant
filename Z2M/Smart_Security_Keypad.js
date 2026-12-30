@@ -2,11 +2,7 @@ const exposes = require('zigbee-herdsman-converters/lib/exposes');
 const fz = require('zigbee-herdsman-converters/converters/fromZigbee');
 const e = exposes.presets;
 const reporting = require('zigbee-herdsman-converters/lib/reporting');
-
-
-let savedArmCode = '';
-let isArmed = false;
-
+const {getValue, putValue, clearValue} = require('zigbee-herdsman-converters/lib/store');
 
 const definition = {
     zigbeeModel: ['3RAK1099Z'],
@@ -27,67 +23,56 @@ const definition = {
                     let notif;
                     let resultText;
 
+                    // 状态按设备（IEEE 地址）隔离存储，多台 Keypad 互不影响。
+                    const isArmed = getValue(meta.device, 'isArmed', false);
+                    const savedArmCode = getValue(meta.device, 'savedArmCode', '');
+
                     if (mode === 0) {
                         // disarm
                         if (!isArmed || code === savedArmCode) {
-                            isArmed = false;
-                            savedArmCode = '';
+                            putValue(meta.device, 'isArmed', false);
+                            clearValue(meta.device, 'savedArmCode');
                             notif = 0;
                             resultText = 'disarm successful';
                         } else {
                             notif = 4;
                             const endpoint = msg.endpoint;
                             setTimeout(() => {
-                                // armRsp 是 IAS ACE server->client 命令，必须用 commandResponse 发送，
-                                // 用 endpoint.command 会被设备回 UNSUP_COMMAND。
                                 endpoint.commandResponse('ssIasAce', 'armRsp',
                                     {armnotification: 4}, {}, msg.meta.zclTransactionSequenceNumber
                                 ).catch(() => {});
                             }, 200);
-                            return {};  // ← 返回空对象，前端不会变
-
+                            return {};
                         }
                     } else {
                         // 布防
-                        savedArmCode = code;
-                        isArmed = true;
+                        putValue(meta.device, 'savedArmCode', code);
+                        putValue(meta.device, 'isArmed', true);
                         notif = mode;
                         resultText = lookup[mode];
                     }
 
-                    // 用 setTimeout 延迟发送回复，避免 async 问题。
-                    // armRsp 是 IAS ACE server->client 命令，必须用 commandResponse 发送，
-                    // 用 endpoint.command 会被设备回 UNSUP_COMMAND。
                     const endpoint = msg.endpoint;
                     const seq = msg.meta.zclTransactionSequenceNumber;
                     setTimeout(() => {
                         endpoint.commandResponse(
-                            'ssIasAce',
-                            'armRsp',
-                            {armnotification: notif},
-                            {},
-                            seq
+                            'ssIasAce', 'armRsp', {armnotification: notif}, {}, seq
                         ).catch(() => {});
                     }, 200);
 
                     return {arm_action: resultText, arm_code: code};
-
                 }
                 if (msg.type === 'commandGetPanelStatus') {
-                    // Keypad 重启后会发送此命令查询面板状态，回一个 armRsp 同步状态。
-                    // 不覆盖 arm_action，避免冲掉之前保存的布防/撤防状态。
-                    const notif = isArmed ? 1 : 0;
+                    const notif = getValue(meta.device, 'isArmed', false) ? 1 : 0;
                     const endpoint = msg.endpoint;
                     const seq = msg.meta.zclTransactionSequenceNumber;
                     setTimeout(() => {
-                        // armRsp 是 server->client 命令，用 commandResponse 才不会被回 UNSUP_COMMAND
                         endpoint.commandResponse('ssIasAce', 'armRsp',
                             {armnotification: notif}, {}, seq
                         ).catch(() => {});
                     }, 200);
                     return {};
                 }
-
             },
         },
 
@@ -101,14 +86,9 @@ const definition = {
         await reporting.batteryPercentageRemaining(endpoint);
     },
     exposes: [
-
-
         {type: 'text', name: 'arm_action', property: 'arm_action', access: 1, description: 'Current Arm Action'},
         e.battery(),
     ],
-
-
-
 };
 
 module.exports = definition;
